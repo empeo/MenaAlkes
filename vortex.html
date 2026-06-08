@@ -432,9 +432,29 @@
         function triggerRedirect() {
             // Re-check target and perform redirect/download action
             if (portalType === 'CV') {
-                // For CV, we redirect this tab to the PDF.
-                // The browser will open the PDF, which is the native viewer action.
-                window.location.replace(toUrl);
+                // Create an anchor to trigger direct file download (same-origin policy allows this)
+                try {
+                    const link = document.createElement('a');
+                    link.href = toUrl;
+                    link.download = toUrl.split('/').pop() || 'Mina_Elkes_Besada_CV.pdf';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                } catch (e) {
+                    console.error('Auto download failed, falling back to direct navigation:', e);
+                    window.location.replace(toUrl);
+                    return;
+                }
+
+                // Update text to tell the user the download has started and give manual option
+                document.getElementById('portal-title').textContent = 'DOWNLOAD INITIATED';
+                document.getElementById('portal-desc').innerHTML = 'Your download has started. If it did not start automatically, please <a href="' + toUrl + '" download style="color: var(--theme-color); text-decoration: underline; font-weight: bold; position: relative; z-index: 99;">click here to download manually</a>.<br><br>You can now close this tab.';
+                
+                // Hide the progress bar container
+                const pbContainer = document.querySelector('.progress-bar-container');
+                if (pbContainer) {
+                    pbContainer.style.display = 'none';
+                }
             } else {
                 // For Email, WhatsApp, LinkedIn, we replace this tab with the destination.
                 window.location.replace(toUrl);
