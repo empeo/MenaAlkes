@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hyperspace Transmission Portal...</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <style>
+        :root {
+            --primary: #00f2fe;
+            --secondary: #9d4edd;
+            --accent: #ff3366;
+            --bg: #020306;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: #ffffff;
+            font-family: 'JetBrains Mono', monospace;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Scanlines CRT effect */
+        .scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.2) 50%
+            );
+            background-size: 100% 4px;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        /* Cyberpunk HUD Frame */
+        .hud-frame {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 20px solid transparent;
+            border-image: linear-gradient(to bottom, var(--primary), rgba(2, 3, 6, 0.1)) 20;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.25;
+        }
+
+        .hud-text {
+            position: absolute;
+            font-size: 0.75rem;
+            color: var(--primary);
+            text-shadow: 0 0 8px rgba(0, 242, 254, 0.4);
+            letter-spacing: 2px;
+            z-index: 12;
+            text-transform: uppercase;
+        }
+
+        .hud-tl { top: 30px; left: 40px; }
+        .hud-tr { top: 30px; right: 40px; }
+        .hud-bl { bottom: 30px; left: 40px; }
+        .hud-br { bottom: 30px; right: 40px; }
+
+        /* Space Shuttle/Envelope Interface */
+        .shuttle-container {
+            position: relative;
+            z-index: 15;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 25px;
+        }
+
+        .space-mail-rocket-container {
+            position: relative;
+            width: 160px;
+            height: 160px;
+            transform: translate(0, 100vh) rotate(-15deg);
+            transition: transform 1.2s cubic-bezier(0.19, 1, 0.22, 1);
+            animation: floatSpace 2s ease-in-out infinite alternate;
+        }
+
+        .space-mail-envelope {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 15px var(--primary));
+        }
+
+        .space-mail-envelope .envelope-body {
+            fill: rgba(11, 17, 34, 0.95);
+            stroke: var(--primary);
+            stroke-width: 3.5;
+        }
+
+        .space-mail-envelope .envelope-fold {
+            fill: none;
+            stroke: var(--primary);
+            stroke-width: 3.5;
+        }
+
+        .space-mail-envelope .envelope-fin-l,
+        .space-mail-envelope .envelope-fin-r {
+            fill: rgba(157, 78, 221, 0.4);
+            stroke: var(--secondary);
+            stroke-width: 2.5;
+        }
+
+        .space-mail-envelope .rocket-flame {
+            fill: #ff3366;
+            filter: drop-shadow(0 0 10px #ff3366);
+            transform-origin: 50% 75%;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), fill 0.4s ease, filter 0.4s ease;
+            animation: flamePulse 0.08s infinite alternate;
+        }
+
+        /* Ignition, Cruise, and Jump Classes */
+        .state-ignition .space-mail-rocket-container {
+            transform: translate(0, 0) rotate(-15deg);
+            animation: rocketIgnition 0.15s infinite;
+        }
+
+        .state-ignition .space-mail-envelope .rocket-flame {
+            fill: #ff6600;
+            filter: drop-shadow(0 0 12px #ff6600);
+            transform: scaleY(1.6) scaleX(1.25);
+            animation: flamePulse 0.05s infinite alternate;
+        }
+
+        .state-flight .space-mail-rocket-container {
+            transform: translate(0, 0) rotate(-15deg);
+            animation: rocketFlight 2.5s ease-in-out infinite alternate;
+        }
+
+        .state-flight .space-mail-envelope .rocket-flame {
+            fill: #ff007f;
+            filter: drop-shadow(0 0 15px #ff007f);
+            transform: scaleY(1.4) scaleX(1.15);
+            animation: flamePulse 0.08s infinite alternate;
+        }
+
+        .state-jump .space-mail-rocket-container {
+            animation: rocketJump 0.9s cubic-bezier(0.6, -0.28, 0.735, 0.045) forwards;
+        }
+
+        .state-jump .space-mail-envelope .rocket-flame {
+            fill: #00f2fe;
+            filter: drop-shadow(0 0 30px #00f2fe);
+            transform: scaleY(4.5) scaleX(1.6);
+        }
+
+        .state-jump .space-mail-envelope {
+            filter: drop-shadow(0 0 30px #00f2fe);
+        }
+
+        /* Alerts and Texts */
+        .space-flight-text {
+            font-size: clamp(0.95rem, 2.5vw, 1.4rem);
+            font-weight: 700;
+            color: var(--primary);
+            text-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+            letter-spacing: 3px;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        .progress-bar-container {
+            width: 280px;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 2px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: var(--primary);
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        #flash-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #ffffff;
+            z-index: 9999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.15s ease-out;
+        }
+
+        /* Keyframe Animations */
+        @keyframes floatSpace {
+            0% { transform: rotate(-15deg) translateY(0px) scale(0.95); }
+            100% { transform: rotate(-10deg) translateY(-20px) scale(1.05); }
+        }
+
+        @keyframes flamePulse {
+            0% { opacity: 0.75; }
+            100% { opacity: 1; }
+        }
+
+        @keyframes rocketIgnition {
+            0% { transform: translate(1px, 1px) rotate(-15deg); }
+            10% { transform: translate(-1px, -2px) rotate(-14.5deg); }
+            20% { transform: translate(-3px, 0px) rotate(-15.5deg); }
+            30% { transform: translate(0px, 2px) rotate(-15deg); }
+            40% { transform: translate(1px, -1px) rotate(-14.5deg); }
+            50% { transform: translate(-1px, 2px) rotate(-15.5deg); }
+            60% { transform: translate(-3px, 1px) rotate(-15deg); }
+            70% { transform: translate(2px, 1px) rotate(-14.5deg); }
+            80% { transform: translate(-1px, -1px) rotate(-15.5deg); }
+            90% { transform: translate(2px, 2px) rotate(-15deg); }
+            100% { transform: translate(1px, -2px) rotate(-15deg); }
+        }
+
+        @keyframes rocketFlight {
+            0% { transform: rotate(-15deg) translate(0, 8px); }
+            100% { transform: rotate(-12deg) translate(4px, -12px); }
+        }
+
+        @keyframes rocketJump {
+            0% {
+                transform: rotate(-15deg) translate(0, 0) scale(1);
+                filter: drop-shadow(0 0 15px var(--primary)) in blur(0px);
+                opacity: 1;
+            }
+            30% {
+                transform: rotate(-22deg) translate(-15px, 25px) scale(0.9);
+                filter: drop-shadow(0 0 10px var(--primary)) blur(0px);
+                opacity: 1;
+            }
+            100% {
+                transform: rotate(-5deg) translate(150px, -120vh) scale(3.5);
+                filter: drop-shadow(0 0 60px var(--primary)) blur(12px);
+                opacity: 0;
+            }
+        }
+    </style>
+</head>
+<body class="state-ignition">
+
+    <div class="scanlines"></div>
+    <div class="hud-frame"></div>
+    
+    <div class="hud-text hud-tl">SYS_LINK: COURIER_ONLINE</div>
+    <div class="hud-text hud-tr">TRANSMISSION: GMAIL_RELAY</div>
+    <div class="hud-text hud-bl">ACCELERATION: LIGHTSPEED</div>
+    <div class="hud-text hud-br">COORDINATING DESTINATION...</div>
+
+    <canvas id="space-flight-canvas"></canvas>
+    
+    <div class="shuttle-container">
+        <div class="space-mail-rocket-container" id="rocket-shuttle">
+            <svg class="space-mail-envelope" viewBox="0 0 100 100">
+                <path class="rocket-flame" d="M30,75 L50,95 L70,75 Z" />
+                <polygon class="envelope-body" points="15,25 85,25 85,75 15,75" />
+                <polyline class="envelope-fold" points="15,25 50,55 85,25" />
+                <polygon class="envelope-fin-l" points="15,55 0,70 15,70" />
+                <polygon class="envelope-fin-r" points="85,55 100,70 85,70" />
+            </svg>
+        </div>
+        <div class="space-flight-text" id="space-flight-text">COURIER SYSTEMS IGNITION...</div>
+        <div class="progress-bar-container">
+            <div class="progress-bar" id="progress-bar"></div>
+        </div>
+    </div>
+
+    <div id="flash-overlay"></div>
+
+    <script>
+        // Get URL Query Parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const name = urlParams.get('name') || '';
+        const email = urlParams.get('email') || '';
+        const subject = urlParams.get('subject') || '';
+        const message = urlParams.get('message') || '';
+
+        // Starfield Canvas Logic
+        const canvas = document.getElementById('space-flight-canvas');
+        const ctx = canvas.getContext('2d');
+        const shuttleText = document.getElementById('space-flight-text');
+        const progressBar = document.getElementById('progress-bar');
+        const flashOverlay = document.getElementById('flash-overlay');
+
+        let width, height;
+        let stars = [];
+        let spaceSpeed = 0.5;
+        let animationActive = true;
+        let progress = 0;
+        const duration = 3800; // 3.8s total animation
+        const startTime = Date.now();
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Star {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                this.x = (Math.random() - 0.5) * width;
+                this.y = (Math.random() - 0.5) * height;
+                this.z = width;
+                this.color = Math.random() > 0.5 ? 'rgba(0, 242, 254, 0.8)' : 'rgba(255, 255, 255, 0.8)';
+            }
+            update() {
+                this.z -= spaceSpeed;
+                if (this.z <= 0) {
+                    this.reset();
+                }
+            }
+            draw() {
+                const sx = (this.x / this.z) * width + width / 2;
+                const sy = (this.y / this.z) * height + height / 2;
+                
+                const px = (this.x / (this.z + spaceSpeed)) * width + width / 2;
+                const py = (this.y / (this.z + spaceSpeed)) * height + height / 2;
+                
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(sx, sy);
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 1.5 * (1 - this.z / width);
+                ctx.stroke();
+            }
+        }
+
+        // Initialize Stars
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 220; i++) {
+                stars.push(new Star());
+            }
+        }
+
+        // Main Loop
+        function loop() {
+            if (!animationActive) return;
+
+            ctx.fillStyle = 'rgba(2, 3, 6, 0.25)';
+            ctx.fillRect(0, 0, width, height);
+
+            const elapsed = Date.now() - startTime;
+            progress = Math.min(elapsed / duration, 1.0);
+            progressBar.style.width = (progress * 100) + '%';
+
+            // Orchestrated states and star speed
+            const bodyClass = document.body.className;
+            if (elapsed < 1000) {
+                // Ignition Shake
+                spaceSpeed = Math.min(spaceSpeed + 0.15, 3);
+            } else if (elapsed < 2800) {
+                // Flight Cruise
+                if (bodyClass === 'state-ignition') {
+                    document.body.className = 'state-flight';
+                    shuttleText.textContent = 'PROPULSION SHUTTLE ENGAGED...';
+                }
+                spaceSpeed = Math.min(spaceSpeed + 0.4, 25);
+            } else {
+                // Lightspeed Jump
+                if (bodyClass === 'state-flight') {
+                    document.body.className = 'state-jump';
+                    shuttleText.textContent = 'WARPING GALAXY LINK...';
+                }
+                spaceSpeed = Math.min(spaceSpeed + 2.5, 75);
+                
+                // Flash overlay at the very end
+                if (elapsed >= 3500) {
+                    flashOverlay.style.opacity = '1';
+                }
+            }
+
+            // Update & Draw stars
+            for (let i = 0; i < stars.length; i++) {
+                stars[i].update();
+                stars[i].draw();
+            }
+
+            if (progress < 1.0) {
+                requestAnimationFrame(loop);
+            } else {
+                animationActive = false;
+                triggerRedirect();
+            }
+        }
+
+        function triggerRedirect() {
+            // Gmail compose pre-filled redirect
+            const su = encodeURIComponent(subject);
+            const bodyContent = encodeURIComponent("From: " + name + " (" + email + ")\n\n" + message);
+            const prefilledUrl = `https://mail.google.com/mail/u/0/?view=cm&to=meenaalkesbesadasm@gmail.com&su=${su}&body=${bodyContent}`;
+            window.location.replace(prefilledUrl);
+        }
+
+        initStars();
+        loop();
+    </script>
+</body>
+</html>
